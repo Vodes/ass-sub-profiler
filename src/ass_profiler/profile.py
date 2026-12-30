@@ -50,21 +50,33 @@ def profile(
         if cancelled and cancelled():
             raise Cancelled
 
-    passes: list[list[_native.FrameStats]] = []
-    for index in range(settings.passes):
+    total = (settings.passes + settings.bitmaps) * len(times)
+
+    def run_pass[T](render: Callable[[list[int]], list[T]], index: int) -> list[T]:
         if index:
             profiler.reset()
-        stats: list[_native.FrameStats] = []
+        stats: list[T] = []
         for offset in range(0, len(times), BATCH_SIZE):
             check_cancelled()
-            stats += profiler.render_batch(times[offset : offset + BATCH_SIZE])
+            stats += render(times[offset : offset + BATCH_SIZE])
             if progress:
-                progress(index * len(times) + len(stats), settings.passes * len(times))
-        passes.append(stats)
+                progress(index * len(times) + len(stats), total)
+        return stats
+
+    passes = [run_pass(profiler.render_batch, index) for index in range(settings.passes)]
+    bitmaps = run_pass(profiler.analyze_batch, settings.passes) if settings.bitmaps else None
 
     # Only the time differs between passes, the bitmaps are always the same.
     frames = tuple(
-        Frame(time, median(run[i].seconds for run in passes), stat.total_area, stat.largest_area, stat.bitmap_count)
+        Frame(
+            time=time,
+            seconds=median(run[i].seconds for run in passes),
+            total_area=stat.total_area,
+            largest_area=stat.largest_area,
+            bitmap_count=stat.bitmap_count,
+            visible_area=bitmaps[i].visible_area if bitmaps else None,
+            reused_count=bitmaps[i].reused_count if bitmaps else None,
+        )
         for i, (time, stat) in enumerate(zip(times, passes[0], strict=True))
     )
 

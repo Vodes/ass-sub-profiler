@@ -5,6 +5,7 @@ from bisect import bisect_left
 from collections.abc import Callable
 from dataclasses import dataclass
 from functools import lru_cache
+from itertools import pairwise
 from typing import Any
 
 import pyzed as pz
@@ -17,8 +18,20 @@ LEFT = 64
 RIGHT = 12
 TOP = 10
 BOTTOM = 24
+LEGEND = 20
 
 TIME_STEPS = (1, 2, 5, 10, 15, 30, 60, 120, 300, 600, 900, 1800)
+
+
+@dataclass(frozen=True)
+class Split:
+    """Divides the bars of a metric in two, if the bitmaps were analyzed."""
+
+    title: str
+    rest_title: str
+    value: Callable[[Frame], float | None]
+    rest_light: str
+    rest_dark: str
 
 
 @dataclass(frozen=True)
@@ -29,6 +42,7 @@ class Metric:
     """Gets the value and the highest one on the axis, so that all labels have the same unit."""
     light: str
     dark: str
+    split: Split | None = None
 
 
 def _format_area(pixels: float, highest: float) -> str:
@@ -37,26 +51,36 @@ def _format_area(pixels: float, highest: float) -> str:
 
 METRICS = {
     "time": Metric("Render time", lambda frame: frame.seconds * 1000, lambda value, _: f"{value:g} ms", "#257de0", "#338ced"),
-    "total": Metric("Total area", lambda frame: frame.total_area, _format_area, "#00a383", "#00a888"),
+    "total": Metric(
+        "Total area",
+        lambda frame: frame.total_area,
+        _format_area,
+        "#00a383",
+        "#00a888",
+        Split("Visible", "Invisible", lambda frame: frame.visible_area, "#e3a3a3", "#7d3a3f"),
+    ),
     "largest": Metric("Largest bitmap", lambda frame: frame.largest_area, _format_area, "#6a4ce2", "#9887ef"),
-    "count": Metric("Bitmaps", lambda frame: frame.bitmap_count, lambda value, _: f"{value:g}", "#d28e05", "#d28e05"),
+    "count": Metric(
+        "Bitmaps",
+        lambda frame: frame.bitmap_count,
+        lambda value, _: f"{value:g}",
+        "#d28e05",
+        "#d28e05",
+        Split("New", "Reused", lambda frame: None if frame.reused_count is None else frame.bitmap_count - frame.reused_count, "#a9c1e8", "#3b5480"),
+    ),
 }
 
 
 @lru_cache(maxsize=16)
-def columns(result: ProfileResult, metric: str, count: int) -> tuple[float, ...]:
-    """The highest value for each of `count` columns, so that no spike gets lost."""
+def columns(result: ProfileResult, metric: str, count: int) -> tuple[Frame, ...]:
+    """The frame with the highest value for each of `count` columns, so that no spike gets lost."""
     value = METRICS[metric].value
-    highest = [0.0] * count
-    total = len(result.frames)
-    if total >= count:
-        for index, frame in enumerate(result.frames):
-            column = index * count // total
-            highest[column] = max(highest[column], value(frame))
-    else:
-        for column in range(count):
-            highest[column] = value(result.frames[column * total // count])
-    return tuple(highest)
+    frames = result.frames
+    total = len(frames)
+    if total < count:
+        return tuple(frames[column * total // count] for column in range(count))
+    bounds = [column * total // count for column in range(count + 1)]
+    return tuple(max(frames[start:end], key=value) for start, end in pairwise(bounds))
 
 
 def nice_ticks(maximum: float, count: int = 5) -> list[float]:
@@ -104,10 +128,13 @@ class Chart:
 
     def _shapes(self, theme: pz.Theme, width: float, height: float) -> list[Any]:
         plot_width = max(1, int(width - LEFT - RIGHT))
-        plot_height = max(1.0, height - TOP - BOTTOM)
-        bottom = TOP + plot_height
         metric = METRICS[self.metric]
-        values = columns(self.result, self.metric, plot_width)
+        split = metric.split if self.result.settings.bitmaps else None
+        top = TOP + LEGEND if split else TOP
+        plot_height = max(1.0, height - top - BOTTOM)
+        bottom = top + plot_height
+        frames = columns(self.result, self.metric, plot_width)
+        values = [metric.value(frame) for frame in frames]
         budget = self.result.budget * 1000
 
         highest = max(values)
@@ -126,7 +153,7 @@ class Chart:
         # Below the bars, the marked frame is often a spike that is just as thin.
         if self.selected is not None:
             x = LEFT + int((self.selected + 0.5) * plot_width / len(self.result.frames)) + 0.5
-            shapes.append(pz.draw.line(x, TOP, x, bottom, stroke=theme.text_muted, dash=[2, 3]))
+            shapes.append(pz.draw.line(x, top, x, bottom, stroke=theme.text_muted, dash=[2, 3]))
 
         normal: list[tuple[float, float, float, float]] = []
         slow: list[tuple[float, float, float, float]] = []
@@ -135,7 +162,17 @@ class Chart:
                 bar = max(1.0, value * scale)
                 target = slow if self.metric == "time" and value > budget else normal
                 target.append((LEFT + column, bottom - bar, 1, bar))
-        shapes.append(pz.draw.rects(normal, fill=metric.dark if theme.is_dark else metric.light))
+        color = metric.dark if theme.is_dark else metric.light
+        if split:
+            rest_color = split.rest_dark if theme.is_dark else split.rest_light
+            shapes.append(pz.draw.rects(normal, fill=rest_color))
+            parts = [(LEFT + column, (split.value(frame) or 0) * scale) for column, frame in enumerate(frames)]
+            shapes.append(pz.draw.rects([(x, bottom - bar, 1, bar) for x, bar in parts if bar > 0], fill=color))
+            for x, title, fill in ((LEFT, split.title, color), (LEFT + 80, split.rest_title, rest_color)):
+                shapes.append(pz.draw.rects([(x, TOP, 10, 10)], fill=fill))
+                shapes.append(pz.draw.text(x + 15, TOP + 5, title, color=theme.text_muted, size=11, align_y="center"))
+        else:
+            shapes.append(pz.draw.rects(normal, fill=color))
         shapes.append(pz.draw.rects(slow, fill=theme.error))
 
         if show_budget:

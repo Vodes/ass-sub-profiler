@@ -1,3 +1,4 @@
+import json
 import re
 import subprocess
 import sys
@@ -23,10 +24,29 @@ def test_csv_has_the_assytics_format(make_script: ScriptFactory, tmp_path: Path)
     assert re.fullmatch(r"0:00:00\.04,\d+,\d+,1,\d+\.\d{6}", lines[3])
 
 
+def test_csv_with_analyzed_bitmaps(make_script: ScriptFactory, tmp_path: Path) -> None:
+    result = profile(make_script(dialogue(rectangle(100, 100))), Settings(lines=False, bitmaps=True))
+    write_csv(result, tmp_path / "out.csv")
+    lines = (tmp_path / "out.csv").read_text(encoding="utf-8").splitlines()
+    assert lines[1].endswith(",time_benchmark,visible_image_size,reused_image_count")
+    assert lines[3].endswith(f",{result.frames[1].visible_area},1")
+
+
 def test_json_round_trip(make_script: ScriptFactory, tmp_path: Path) -> None:
-    settings = Settings(width=640, height=360, fps=Fraction(25), passes=2, slowest=3, font_dirs=(tmp_path,))
+    settings = Settings(width=640, height=360, fps=Fraction(25), passes=2, slowest=3, bitmaps=True, font_dirs=(tmp_path,))
     result = profile(make_script(dialogue(r"{\fnMissing}ü")), settings)
     write_json(result, tmp_path / "out.json")
+    assert load_json(tmp_path / "out.json") == result
+
+
+def test_json_from_before_bitmaps_were_analyzed(make_script: ScriptFactory, tmp_path: Path) -> None:
+    result = profile(make_script(dialogue(rectangle(50, 50))))
+    write_json(result, tmp_path / "out.json")
+    data = json.loads((tmp_path / "out.json").read_text(encoding="utf-8"))
+    del data["settings"]["bitmaps"]
+    for frame in data["frames"]:
+        del frame["visible_area"], frame["reused_count"]
+    (tmp_path / "out.json").write_text(json.dumps(data), encoding="utf-8")
     assert load_json(tmp_path / "out.json") == result
 
 
@@ -55,7 +75,7 @@ def test_cli(make_script: ScriptFactory, tmp_path: Path, capsys: pytest.CaptureF
     good = make_script(dialogue("[red]not markup[/red]"), name="good.ass")
     missing = tmp_path / "missing.ass"
     # One broken file must not stop the others.
-    assert run([missing, good], output=tmp_path / "out", csv=True, json=True, png=True) == 1
+    assert run([missing, good], output=tmp_path / "out", csv=True, json=True, png=True, bitmaps=True) == 1
     captured = capsys.readouterr()
     assert "missing.ass" in captured.err
     assert "[red]not markup[/red]" in captured.out

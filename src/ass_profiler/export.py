@@ -14,13 +14,19 @@ JSON_FORMAT = 1
 
 
 def write_csv(result: ProfileResult, path: Path) -> None:
-    """Writes the same format as assytics, so its graph script can read it."""
+    """Writes the same format as assytics, so its graph script can read it.
+
+    Analyzed bitmaps add two more columns at the end.
+    """
+    analyzed = result.settings.bitmaps
     with path.open("w", encoding="utf-8", newline="") as file:
         writer = csv.writer(file, lineterminator="\n")
         writer.writerow([result.path])
-        writer.writerow(["time", "total_image_size", "largest_image_size", "image_count", "time_benchmark"])
+        header = ["time", "total_image_size", "largest_image_size", "image_count", "time_benchmark"]
+        writer.writerow([*header, "visible_image_size", "reused_image_count"] if analyzed else header)
         for frame in result.frames:
-            writer.writerow([format_timecode(frame.time), frame.total_area, frame.largest_area, frame.bitmap_count, f"{frame.seconds:.6f}"])
+            row = [format_timecode(frame.time), frame.total_area, frame.largest_area, frame.bitmap_count, f"{frame.seconds:.6f}"]
+            writer.writerow([*row, frame.visible_area, frame.reused_count] if analyzed else row)
 
 
 def write_json(result: ProfileResult, path: Path) -> None:

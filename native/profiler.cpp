@@ -40,6 +40,11 @@ struct FrameStats {
     int bitmap_count;
 };
 
+struct BitmapStats {
+    long long visible_area;
+    int reused_count;
+};
+
 struct EventInfo {
     long long start;
     long long duration;
@@ -109,6 +114,7 @@ public:
     // Starts over with empty caches.
     void reset() {
         previous_ = -1;
+        previous_bitmaps_.clear();
         loaded_fonts_.clear();
         renderer_.reset();
         renderer_.reset(ass_renderer_init(library_.get()));
@@ -137,6 +143,29 @@ public:
                 frame = render(time);
             }
             stats.push_back(frame);
+            previous_ = time;
+        }
+        return stats;
+    }
+
+    // Looks at the pixels, which would slow down timed frames by evicting the
+    // data of libass from the CPU caches.
+    std::vector<BitmapStats> analyze_batch(const std::vector<long long> &times) {
+        std::vector<BitmapStats> stats;
+        stats.reserve(times.size());
+        std::unordered_set<const unsigned char *> bitmaps;
+        for (const long long time : times) {
+            BitmapStats frame{0, 0};
+            bitmaps.clear();
+            // libass frees the previous frame only after rendering this one, so
+            // the same address always means the same bitmap.
+            for (const ASS_Image *image = ass_render_frame(renderer_.get(), track_.get(), time, nullptr); image; image = image->next) {
+                frame.visible_area += visible_area(*image);
+                frame.reused_count += static_cast<int>(previous_bitmaps_.count(image->bitmap));
+                bitmaps.insert(image->bitmap);
+            }
+            stats.push_back(frame);
+            previous_bitmaps_.swap(bitmaps);
             previous_ = time;
         }
         return stats;
@@ -223,7 +252,21 @@ private:
         ass_set_frame_size(renderer_.get(), width_, height_);
     }
 
+    static long long visible_area(const ASS_Image &image) {
+        long long area = 0;
+        for (int y = 0; y < image.h; y++) {
+            const unsigned char *row = image.bitmap + static_cast<ptrdiff_t>(y) * image.stride;
+            int visible = 0;
+            for (int x = 0; x < image.w; x++)
+                visible += row[x] != 0;
+            area += visible;
+        }
+        return area;
+    }
+
     FrameStats render(long long time) {
+        // Their addresses can be used again from now on.
+        previous_bitmaps_.clear();
         const auto begin = std::chrono::steady_clock::now();
         const ASS_Image *image = ass_render_frame(renderer_.get(), track_.get(), time, nullptr);
         const auto end = std::chrono::steady_clock::now();
@@ -254,6 +297,8 @@ private:
     int height_ = 0;
     // The time of the last frame, negative if there is none.
     long long previous_ = -1;
+    // Of the last analyzed frame.
+    std::unordered_set<const unsigned char *> previous_bitmaps_;
 };
 
 // Script text can contain invalid UTF-8, which must not make it unreadable.
@@ -298,6 +343,10 @@ NB_MODULE(_native, m) {
         .def_ro("largest_area", &FrameStats::largest_area)
         .def_ro("bitmap_count", &FrameStats::bitmap_count);
 
+    nb::class_<BitmapStats>(m, "BitmapStats")
+        .def_ro("visible_area", &BitmapStats::visible_area)
+        .def_ro("reused_count", &BitmapStats::reused_count);
+
     nb::class_<EventInfo>(m, "EventInfo")
         .def_ro("start", &EventInfo::start)
         .def_ro("duration", &EventInfo::duration)
@@ -312,7 +361,8 @@ NB_MODULE(_native, m) {
              nb::kw_only(), "width"_a = 0, "height"_a = 0, "system_fonts"_a = true)
         .def("reset", &Profiler::reset, release_gil)
         .def("render_batch", &Profiler::render_batch, "times"_a, release_gil)
-        .def("render_lines", &Profiler::render_lines, "previous"_a, "time"_a, release_gil)
+        .def("analyze_batch", &Profiler::analyze_batch, "times"_a, release_gil)
+        .def("render_lines",&Profiler::render_lines, "previous"_a, "time"_a, release_gil)
         .def("event", &Profiler::event, "index"_a, release_gil)
         .def("messages",
              [](const Profiler &profiler) {

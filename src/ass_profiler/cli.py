@@ -92,6 +92,9 @@ def run(
     start: Annotated[str, Parameter(group=RENDERING, help="Where to start, in seconds or as h:mm:ss.")] = "0",
     end: Annotated[str | None, Parameter(group=RENDERING, help="Where to stop.")] = None,
     passes: Annotated[int, Parameter(group=RENDERING, help="Render everything this often and use the median times.")] = 1,
+    bitmaps: Annotated[
+        bool, Parameter(negative=(), group=RENDERING, help="Also count visible pixels and reused bitmaps, which takes another pass.")
+    ] = False,
     slowest: Annotated[int, Parameter(group=OUTPUT, help="How many frames and lines to list.")] = 10,
     lines: Annotated[bool, Parameter(group=OUTPUT, help="Measure single lines in the slowest frames.")] = True,
     output: Annotated[Path | None, Parameter(name=["--output", "-o"], group=OUTPUT, help="Directory for exported files.")] = None,
@@ -111,6 +114,7 @@ def run(
             passes=passes,
             slowest=slowest,
             lines=lines,
+            bitmaps=bitmaps,
             font_dirs=tuple(font_dir or ()),
             system_fonts=system_fonts,
         )
@@ -197,15 +201,18 @@ def print_result(result: ProfileResult) -> None:
 
     if frames := result.slowest_frames():
         table = Table(title="Slowest frames", title_justify="left", box=None, pad_edge=False)
-        for column in ("Time", "Render", "Total area", "Largest", "Bitmaps"):
+        analyzed = result.settings.bitmaps
+        for column in ("Time", "Render", "Total area", "Largest", "Bitmaps", *(("Visible", "Reused") if analyzed else ())):
             table.add_column(column, justify="left" if column == "Time" else "right")
         for frame in frames:
+            details = (format_area(frame.visible_area or 0), str(frame.reused_count)) if analyzed else ()
             table.add_row(
                 format_timecode(frame.time),
                 format_ms(frame.seconds, result.budget),
                 format_area(frame.total_area),
                 format_area(frame.largest_area),
                 str(frame.bitmap_count),
+                *details,
             )
         console.print()
         console.print(table)

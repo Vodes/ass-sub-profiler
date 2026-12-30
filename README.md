@@ -33,6 +33,9 @@ A `fonts` directory next to the script is always used. Add others with `--font-d
 - **Render time** is how long libass takes for a frame, without the time to load fonts. Players still have to blend the bitmaps and decode the video in the same frame, so subtitles need to stay well below the frame duration.
 - **Total area** adds up the pixels of all bitmaps in a frame. It is a good hint for how much work blending is, which this tool does not measure.
 - **Largest bitmap** and **bitmap count** help to find out why the area is high.
+- **Visible** and **reused** need `--bitmaps` or "Analyze bitmaps" in the window, which takes another pass:
+  - Visible pixels are those that are not fully transparent. The rest is wasted, but still has to be blended. Pixels hidden behind other bitmaps count as visible.
+  - Reused bitmaps were already part of the previous frame, all others are new. This is not the hit rate of the libass cache: a bitmap that comes back after a pause is new, and so is one cut out by a moving `\clip`.
 - **Expensive lines** are estimates. The lines of the slowest frames are rendered one by one, so their costs add up to roughly that of the frame. When lines share a bitmap, like the strips of a gradient, the first one gets all of its cost.
 
 Times depend on the machine and on what else is running. Use `--passes` for steadier results, and only compare numbers from the same computer.
@@ -57,7 +60,7 @@ For development, run `uv sync`, then `just lint` and `just test`.
 
 ## Credits
 
-The idea and the metrics come from assytics in [specter-fansub-tools](https://github.com/N0r01/specter-fansub-tools) by N0r01, including the fixes from [witchymary's fork](https://github.com/witchymary/specter-fansub-tools). This is a new implementation. The CSV export works with the graph script of assytics.
+The idea and the metrics come from assytics in [specter-fansub-tools](https://github.com/N0r01/specter-fansub-tools) by N0r01, including the fixes from [witchymary's fork](https://github.com/witchymary/specter-fansub-tools). This is a new implementation. The CSV export works with the graph script of assytics. With `--bitmaps`, it has two more columns at the end.
 
 ## License
 

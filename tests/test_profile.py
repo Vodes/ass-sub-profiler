@@ -89,6 +89,38 @@ def test_shared_bitmaps_only_count_once(make_script: ScriptFactory) -> None:
     assert sum(costs) < 3 * result.frames[0].seconds
 
 
+def test_visible_area(make_script: ScriptFactory) -> None:
+    # Two small squares in opposite corners of one large bitmap.
+    corners = r"{\pos(0,0)\p1}m 0 0 l 100 0 100 100 0 100 m 900 500 l 1000 500 1000 600 900 600"
+    result = profile(make_script(dialogue(corners)), Settings(lines=False, bitmaps=True))
+    for frame in result.frames:
+        assert frame.total_area >= 1000 * 600
+        # Antialiasing can add a faint edge.
+        assert frame.visible_area is not None
+        assert 2 * 100 * 100 <= frame.visible_area <= 2 * 102 * 102
+
+
+def test_reused_bitmaps(make_script: ScriptFactory) -> None:
+    script = make_script(
+        dialogue(rectangle(50, 50)),
+        dialogue(rectangle(200, 100, r"\t(\frz90)")),
+        dialogue(rectangle(80, 80), start="0:00:00.50"),
+    )
+    frames = profile(script, Settings(lines=False, bitmaps=True)).frames
+    appears = next(i for i, frame in enumerate(frames) if frame.bitmap_count == 3)
+    # Only the rotating one is new in every frame.
+    assert [frame.reused_count for frame in frames] == [0] + [1] * appears + [2] * (len(frames) - appears - 1)
+
+
+def test_bitmaps_are_only_analyzed_on_request(make_script: ScriptFactory) -> None:
+    script = make_script(dialogue(rectangle(50, 50)))
+    seen: list[tuple[int, int]] = []
+    frame = profile(script, Settings(lines=False)).frames[0]
+    assert frame.visible_area is None and frame.reused_count is None
+    profile(script, Settings(passes=2, bitmaps=True), progress=lambda done, total: seen.append((done, total)))
+    assert seen[-1] == (72, 72)
+
+
 def test_passes_and_progress(make_script: ScriptFactory) -> None:
     seen: list[tuple[int, int]] = []
     result = profile(

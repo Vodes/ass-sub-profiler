@@ -30,6 +30,8 @@ class Settings:
     slowest: int = 10
     """How many of the slowest frames to list and to measure single lines in."""
     lines: bool = True
+    bitmaps: bool = False
+    """Look for invisible pixels and reused bitmaps, which needs another pass."""
     font_dirs: tuple[Path, ...] = ()
     system_fonts: bool = True
 
@@ -57,6 +59,10 @@ class Frame:
     """Pixels of all bitmaps, which is also their size in bytes."""
     largest_area: int
     bitmap_count: int
+    visible_area: int | None = None
+    """Pixels that are not fully transparent. Only known if bitmaps were analyzed, same for the reused ones."""
+    reused_count: int | None = None
+    """Bitmaps that were already part of the previous frame."""
 
 
 @dataclass(frozen=True, slots=True)

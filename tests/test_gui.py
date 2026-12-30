@@ -36,10 +36,10 @@ def app() -> ProfilerApp:
 def test_columns_keep_spikes() -> None:
     times = [0.001] * 10_000
     times[6_543] = 0.5
-    values = columns(make_result(times), "time", 100)
-    assert max(values) == values[65] == 500
+    values = [frame.seconds for frame in columns(make_result(times), "time", 100)]
+    assert max(values) == values[65] == 0.5
     # Fewer frames than columns must not leave gaps.
-    assert columns(make_result([0.001, 0.002]), "time", 4) == (1, 1, 2, 2)
+    assert [frame.seconds for frame in columns(make_result([0.001, 0.002]), "time", 4)] == [0.001, 0.001, 0.002, 0.002]
 
 
 def test_ticks() -> None:
@@ -69,6 +69,16 @@ def test_chart_draws(metric: str) -> None:
     # Pyzed calls this while drawing and hides its errors, even in screenshots.
     chart = Chart(make_result([0.001, 0.1]), metric, 1, lambda _: None, lambda _: None)
     assert chart._shapes(pz.theme.current(), 800, 300)
+
+
+@pytest.mark.parametrize(("metric", "title"), [("total", "Invisible"), ("count", "Reused")])
+def test_chart_splits_analyzed_bitmaps(metric: str, title: str) -> None:
+    frames = (Frame(0, 0.001, 1000, 1000, 4, 250, 3), Frame(40, 0.001, 0, 0, 0, 0, 0))
+    result = ProfileResult(Path("a.ass"), Settings(bitmaps=True), 1920, 1080, "0.17.5", (), frames)
+    shapes = Chart(result, metric, None, lambda _: None, lambda _: None)._shapes(pz.theme.current(), 800, 300)
+    assert title in [shape.get("content") for shape in shapes]
+    whole, part = [shape["rects"] for shape in shapes if shape["type"] == "rects" and len(shape["rects"]) > 1]
+    assert part[0][3] == pytest.approx(whole[0][3] / 4)
 
 
 def test_dropped_files_are_profiled_in_order(app: ProfilerApp, make_script: ScriptFactory) -> None:
@@ -124,6 +134,7 @@ def test_every_state_renders(app: ProfilerApp, make_script: ScriptFactory, tmp_p
         assert (tmp_path / f"{name}.png").stat().st_size > 1000
 
     # Pyzed shows errors in the window instead of raising them.
+    app.bitmaps = True
     app.view()
     check("empty")
     app.add_files([make_script(dialogue(r"{\fnMissing}text"))])

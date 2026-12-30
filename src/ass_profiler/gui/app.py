@@ -52,7 +52,7 @@ class Entry:
 class ProfilerApp(pz.App):
     title = "ASS Profiler"
     size = (1100, 760)
-    min_size = (820, 560)
+    min_size = (1020, 560)
     theme = THEME
 
     def __init__(self, files: Iterable[Path] = ()) -> None:
@@ -62,6 +62,7 @@ class ProfilerApp(pz.App):
         self.passes = 1
         self.font_dir: str | None = None
         self.system_fonts = True
+        self.bitmaps = False
 
         self.entries: list[Entry] = []
         self.current: Entry | None = None
@@ -146,6 +147,7 @@ class ProfilerApp(pz.App):
             fps=FRAME_RATES[self.fps],
             passes=self.passes,
             slowest=50,
+            bitmaps=self.bitmaps,
             font_dirs=(Path(self.font_dir),) if self.font_dir else (),
             system_fonts=self.system_fonts,
         )
@@ -273,6 +275,7 @@ class ProfilerApp(pz.App):
                         ui.path_input(self.font_dir or "", self.set_value("font_dir"), folder=True, placeholder="Next to the script", mono=False),
                     ),
                     ui.checkbox(self.system_fonts, self.set_value("system_fonts"), label="System fonts"),
+                    ui.checkbox(self.bitmaps, self.set_value("bitmaps"), label="Analyze bitmaps"),
                     ui.button("Cancel", self.worker.cancel)
                     if self.running
                     else ui.button("Run again", self.run_again, variant="solid" if can_run else "filled", disabled=not can_run),
@@ -448,7 +451,13 @@ class ProfilerApp(pz.App):
         if index is None:
             return None
         frame = result.frames[index]
-        text = f"{format_timecode(frame.time)}   {frame.seconds * 1000:.2f} ms   {frame.total_area / 1_000_000:.2f} MP   {frame.bitmap_count} bitmaps"
+        area = f"{frame.total_area / 1_000_000:.2f} MP"
+        if frame.visible_area is not None and frame.total_area:
+            area += f" ({frame.visible_area / frame.total_area:.0%} visible)"
+        count = f"{frame.bitmap_count} bitmaps"
+        if frame.reused_count is not None:
+            count += f" ({frame.reused_count} reused)"
+        text = f"{format_timecode(frame.time)}   {frame.seconds * 1000:.2f} ms   {area}   {count}"
         return ui.label(text, size="sm", color="text_muted", wrap=False)
 
     def view_table(self, result: ProfileResult) -> Any:
@@ -471,8 +480,11 @@ class ProfilerApp(pz.App):
                 area,
                 ui.Column("Largest", lambda row: megapixels(row.largest_area), width=100, align="end"),
                 ui.Column("Bitmaps", "bitmap_count", width=80, align="end"),
-                ui.Column("", lambda row: "", width="fill"),
             ]
+            if result.settings.bitmaps:
+                shown.append(ui.Column("Visible", lambda row: megapixels(row.visible_area), width=100, align="end"))
+                shown.append(ui.Column("Reused", "reused_count", width=80, align="end"))
+            shown.append(ui.Column("", lambda row: "", width="fill"))
         else:
             rows = list(result.lines)
             shown = [
