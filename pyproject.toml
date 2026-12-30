@@ -1,0 +1,101 @@
+[project]
+name = "ass-sub-profiler"
+dynamic = ["version"]
+description = "Profiles how expensive ASS subtitles are to render with libass"
+authors = [{ name = "Alex H." }]
+dependencies = [
+    "cyclopts>=5.8",
+    "pyzed-ui>=1.16,<2",
+    "rich>=14.0.0",
+]
+classifiers = [
+    "Natural Language :: English",
+    "Intended Audience :: End Users/Desktop",
+    "Programming Language :: Python :: 3.12",
+    "Typing :: Typed",
+    "Topic :: Multimedia :: Video",
+]
+requires-python = ">=3.12"
+readme = "README.md"
+license = "MIT"
+license-files = ["LICENSE"]
+
+[build-system]
+requires = ["hatchling>=1.27.0", "versioningit", "ziglang==0.17.1", "nanobind==3.1.0"]
+build-backend = "hatchling.build"
+
+[dependency-groups]
+dev = [
+    "pytest~=9.1.1",
+    "ruff>=0.6.5",
+    "pyrefly>=1.3.2",
+    "rust-just>=1.58.0",
+    "nanobind==3.1.0",
+    "ziglang==0.17.1",
+    "hatchling>=1.27.0",
+]
+
+[project.scripts]
+assprof = "ass_profiler.cli:main"
+# uvx runs the script named like the package.
+ass-sub-profiler = "ass_profiler.cli:main"
+
+[tool.uv]
+cache-keys = [
+    { file = "pyproject.toml" },
+    { file = "hatch_build.py" },
+    # Listed one by one, `*` would also match the files in .zig-cache.
+    { file = "native/build.zig" },
+    { file = "native/build.zig.zon" },
+    { file = "native/fetch_sources.py" },
+    { file = "native/fontconfig_shim.c" },
+    { file = "native/profiler.cpp" },
+    { file = "native/python/*" },
+    { git = { commit = true, tags = true } },
+]
+
+[tool.hatch.build.hooks.custom]
+
+[tool.hatch.build.targets.sdist]
+artifacts = ["native/deps"]
+exclude = [".github", ".vscode", "uv.lock"]
+
+[tool.hatch.build.targets.wheel]
+packages = ["src/ass_profiler"]
+# Left over from editable installs, the hook adds the right one.
+exclude = ["*.pyd", "*.so"]
+
+[tool.hatch.version]
+source = "versioningit"
+default-version = "0.0.0+unknown"
+next-version = "smallest-release"
+
+[tool.hatch.version.format]
+distance = "{next_version}.dev{distance}+{vcs}{rev}"
+dirty = "{next_version}+dirty"
+distance-dirty = "{next_version}.dev{distance}+{vcs}{rev}.dirty"
+
+[tool.ruff]
+line-length = 150
+indent-width = 4
+target-version = "py312"
+extend-exclude = ["native/deps"]
+
+[tool.ruff.lint]
+select = ["F", "E", "W", "I", "UP", "B", "SIM", "PTH", "RUF"]
+ignore = ["E501"]
+
+[tool.ruff.format]
+quote-style = "double"
+indent-style = "space"
+skip-magic-trailing-comma = false
+line-ending = "auto"
+docstring-code-format = false
+
+[tool.pyrefly]
+preset = "default"
+project-includes = ["src", "tests", "hatch_build.py", "native/fetch_sources.py"]
+search-path = ["src", "tests"]
+
+[tool.pytest.ini_options]
+testpaths = ["tests"]

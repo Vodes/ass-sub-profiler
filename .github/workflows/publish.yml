@@ -1,0 +1,68 @@
+name: Publish releases when new tag
+on:
+  push:
+    tags:
+      - v[0-9]+**
+
+permissions:
+  contents: read
+
+jobs:
+  build:
+    name: Build for ${{ matrix.name }}
+    runs-on: ${{ matrix.os }}
+    strategy:
+      matrix:
+        include:
+          - name: Windows and Linux
+            os: ubuntu-24.04
+            targets: win_amd64 win_arm64 manylinux_2_28_x86_64 manylinux_2_28_aarch64
+            sdist: true
+          # Core Text needs the macOS SDK, so these can't be built on Linux.
+          - name: macOS
+            os: macos-15
+            targets: macosx_13_0_x86_64 macosx_13_0_arm64
+            sdist: false
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          fetch-depth: 0
+
+      - name: Set up uv
+        uses: astral-sh/setup-uv@68559e99cc807c1eb7e9238fd43a15bba460eec2 # v10.3.3
+        with:
+          python-version: '3.12'
+
+      - name: Build sdist
+        if: matrix.sdist
+        run: uv build --sdist
+
+      - name: Build wheels
+        shell: bash
+        run: |
+          for target in ${{ matrix.targets }}; do
+            ASSPROF_TARGET=$target uv build --wheel
+          done
+
+      - uses: actions/upload-artifact@v7
+        with:
+          name: dist-${{ matrix.os }}
+          path: |
+            dist/*.whl
+            dist/*.tar.gz
+
+  publish:
+    name: Push to PyPI
+    needs: build
+    runs-on: ubuntu-latest
+    permissions:
+      id-token: write
+    steps:
+      - uses: actions/download-artifact@v8
+        with:
+          pattern: dist-*
+          path: dist
+          merge-multiple: true
+
+      - name: Publish to PyPI
+        uses: pypa/gh-action-pypi-publish@release/v1

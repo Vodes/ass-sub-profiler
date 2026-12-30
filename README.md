@@ -1,0 +1,64 @@
+# ass-sub-profiler
+
+Measures how expensive ASS subtitles are to render. It renders every frame of a script with libass and shows which frames are slow and which lines are to blame.
+
+## Installation
+
+```
+pip install ass-sub-profiler
+```
+
+Or run it without installing: `uvx ass-sub-profiler`. libass is included.
+
+## Usage
+
+```
+assprof
+```
+
+opens a window that ASS files can be dropped on. Profiles exported as JSON can be opened again later. Without a desktop, it prints the command line help instead. `assprof gui "Episode 01.ass"` opens the window with files.
+
+```
+assprof "Episode 01.ass"
+assprof *.ass --csv --json --png -o profiles
+assprof "Episode 01.ass" -r 3840x2160 --start 1:30 --end 3:00 --passes 3
+```
+
+prints a summary and exports the files you ask for. See `assprof --help` for all options.
+
+A `fonts` directory next to the script is always used. Add others with `--font-dir`. Watch out for missing fonts in the output, since the times are for whatever replaced them. If no font can be found at all, libass draws nothing, not even shapes.
+
+## What the numbers mean
+
+- **Render time** is how long libass takes for a frame, without the time to load fonts. Players still have to blend the bitmaps and decode the video in the same frame, so subtitles need to stay well below the frame duration.
+- **Total area** adds up the pixels of all bitmaps in a frame. It is a good hint for how much work blending is, which this tool does not measure.
+- **Largest bitmap** and **bitmap count** help to find out why the area is high.
+- **Expensive lines** are estimates. The lines of the slowest frames are rendered one by one, so their costs add up to roughly that of the frame. When lines share a bitmap, like the strips of a gradient, the first one gets all of its cost.
+
+Times depend on the machine and on what else is running. Use `--passes` for steadier results, and only compare numbers from the same computer.
+
+## Building
+
+```
+uv build
+```
+
+Everything is compiled with zig, which is installed as a build dependency, so no other compiler is needed. The sources of libass and its dependencies are part of the sdist. On x86_64, zig downloads NASM for the assembly in libass.
+
+Set `ASSPROF_TARGET` to build a wheel for another platform:
+
+| Target | |
+|---|---|
+| `win_amd64`, `win_arm64` | |
+| `manylinux_2_28_x86_64`, `manylinux_2_28_aarch64` | Finds system fonts with fontconfig, if it is installed |
+| `macosx_13_0_x86_64`, `macosx_13_0_arm64` | Only finds system fonts if built on macOS |
+
+For development, run `uv sync`, then `just lint` and `just test`.
+
+## Credits
+
+The idea and the metrics come from assytics in [specter-fansub-tools](https://github.com/N0r01/specter-fansub-tools) by N0r01, including the fixes from [witchymary's fork](https://github.com/witchymary/specter-fansub-tools). This is a new implementation. The CSV export works with the graph script of assytics.
+
+## License
+
+MIT. The wheels contain libass, FreeType, HarfBuzz, FriBidi, libunibreak and nanobind, together with their licenses. FriBidi is licensed under the LGPL: the sdist contains its sources and everything needed to build the module with a modified version.

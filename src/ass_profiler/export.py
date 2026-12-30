@@ -1,0 +1,70 @@
+from __future__ import annotations
+
+import csv
+import json
+from fractions import Fraction
+from pathlib import Path
+from typing import Any
+
+from .model import Frame, LineCost, ProfileResult, Settings, format_timecode
+
+__all__ = ["load_json", "write_csv", "write_json"]
+
+JSON_FORMAT = 1
+
+
+def write_csv(result: ProfileResult, path: Path) -> None:
+    """Writes the same format as assytics, so its graph script can read it."""
+    with path.open("w", encoding="utf-8", newline="") as file:
+        writer = csv.writer(file, lineterminator="\n")
+        writer.writerow([result.path])
+        writer.writerow(["time", "total_image_size", "largest_image_size", "image_count", "time_benchmark"])
+        for frame in result.frames:
+            writer.writerow([format_timecode(frame.time), frame.total_area, frame.largest_area, frame.bitmap_count, f"{frame.seconds:.6f}"])
+
+
+def write_json(result: ProfileResult, path: Path) -> None:
+    settings = result.settings
+    data = {
+        "format": JSON_FORMAT,
+        "script": str(result.path),
+        "resolution": [result.width, result.height],
+        "libass": result.libass_version,
+        "simd": result.simd,
+        "settings": {
+            **_to_dict(settings),
+            "fps": str(settings.fps),
+            "font_dirs": [str(directory) for directory in settings.font_dirs],
+        },
+        "missing_fonts": result.missing_fonts,
+        "warnings": result.warnings,
+        "lines": [_to_dict(line) for line in result.lines],
+        "frames": [_to_dict(frame) for frame in result.frames],
+    }
+    path.write_text(json.dumps(data, ensure_ascii=False), encoding="utf-8")
+
+
+def load_json(path: Path) -> ProfileResult:
+    data = json.loads(path.read_text(encoding="utf-8"))
+    if not isinstance(data, dict) or data.get("format") != JSON_FORMAT:
+        raise ValueError(f"{path.name} is not a profile this version can read")
+    settings: dict[str, Any] = data["settings"]
+    settings["fps"] = Fraction(settings["fps"])
+    settings["font_dirs"] = tuple(Path(directory) for directory in settings["font_dirs"])
+    return ProfileResult(
+        path=Path(data["script"]),
+        settings=Settings(**settings),
+        width=data["resolution"][0],
+        height=data["resolution"][1],
+        libass_version=data["libass"],
+        simd=tuple(data["simd"]),
+        frames=tuple(Frame(**frame) for frame in data["frames"]),
+        lines=tuple(LineCost(**line) for line in data["lines"]),
+        missing_fonts=tuple(data["missing_fonts"]),
+        warnings=tuple(data["warnings"]),
+    )
+
+
+def _to_dict(item: Frame | LineCost | Settings) -> dict[str, Any]:
+    # dataclasses.asdict copies recursively, which is slow for this many frames.
+    return {name: getattr(item, name) for name in item.__slots__}
