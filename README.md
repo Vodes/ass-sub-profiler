@@ -13,6 +13,8 @@ Uses [iced](https://iced.rs/) via [pyzed](https://albakore.github.io/pyzed/) for
 
 </details>
 
+Also uses Zig for the build system because you get (relatively) easy cross-compilation and anyone can build the sdist without having to install any C/Cpp compiler things on the machine.
+
 ## Installation
 
 ```
@@ -33,6 +35,8 @@ opens a window that ASS files can be dropped on. Profiles exported as JSON can b
 
 In the graphs, drag over a range or use the mouse wheel to zoom in. 
 <br>Shift+drag moves the visible part, a double click shows everything again.
+
+### CLI
 
 ```
 assprof "Episode 01.ass"
@@ -86,7 +90,7 @@ For development, run `uv sync`, then `just lint` and `just test`.
 
 ## Credits
 
-The idea and the metrics come from assytics in [specter-fansub-tools](https://github.com/N0r01/specter-fansub-tools) by N0r01, including the fixes from [witchymary's fork](https://github.com/witchymary/specter-fansub-tools).
+The idea for metrics and basic functionality come from assytics in [specter-fansub-tools](https://github.com/N0r01/specter-fansub-tools) by N0r01, including the fixes from [witchymary's fork](https://github.com/witchymary/specter-fansub-tools) and some more features that were brought up to me in DMs.
 <br>This is a new implementation. The CSV export works with the graph script of assytics. With `--bitmaps`, it has two more columns at the end.
 
 ## License
