@@ -25,8 +25,20 @@ jobs:
       - name: Setup uv
         uses: astral-sh/setup-uv@68559e99cc807c1eb7e9238fd43a15bba460eec2 # v10.3.3
 
+      # setup-uv only caches Python packages.
+      - name: Cache native sources and build
+        uses: actions/cache@v6
+        with:
+          path: |
+            native/deps
+            native/zig-pkg
+            native/.zig-cache
+          key: native-${{ matrix.os }}-${{ hashFiles('native/build.zig', 'native/build.zig.zon', 'native/fetch_sources.py', 'pyproject.toml') }}
+
       - name: Install (Python ${{ matrix.python-version }})
         run: uv sync --python ${{ matrix.python-version }}
+        env:
+          ZIG_GLOBAL_CACHE_DIR: ${{ github.workspace }}/native/.zig-cache/global
 
       - name: Run tests
         run: uv run --no-sync pytest tests
