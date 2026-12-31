@@ -1,6 +1,17 @@
 # ass-sub-profiler
 
-Measures how expensive ASS subtitles are to render. It renders every frame of a script with libass and shows which frames are slow and which lines are to blame.
+Measures how expensive ASS subtitles are to render.
+<br>It renders every frame of a script with libass and shows which frames are slow and which lines are to blame.
+
+Uses [iced](https://iced.rs/) via [pyzed](https://albakore.github.io/pyzed/) for its UI.
+
+<details>
+
+<summary>Small visual demonstration</summary>
+
+![(ass-prof-demo.webp)](https://github.com/Vodes/ass-sub-profiler/blob/master/assprof-demo.webp)
+
+</details>
 
 ## Installation
 
@@ -16,9 +27,12 @@ Or run it without installing: `uvx ass-sub-profiler`. libass is included.
 assprof
 ```
 
-opens a window that ASS files can be dropped on. Profiles exported as JSON can be opened again later. Without a desktop, it prints the command line help instead. `assprof gui "Episode 01.ass"` opens the window with files.
+opens a window that ASS files can be dropped on. Profiles exported as JSON can be opened again later.
+<br>Without a desktop, it prints the command line help instead.
+<br>`assprof gui "Episode 01.ass"` opens the window with files.
 
-In the graphs, drag over a range or use the mouse wheel to zoom in. Shift+drag moves the visible part, a double click shows everything again.
+In the graphs, drag over a range or use the mouse wheel to zoom in. 
+<br>Shift+drag moves the visible part, a double click shows everything again.
 
 ```
 assprof "Episode 01.ass"
@@ -28,7 +42,9 @@ assprof "Episode 01.ass" -r 3840x2160 --start 1:30 --end 3:00 --passes 3
 
 prints a summary and exports the files you ask for. See `assprof --help` for all options.
 
-A `fonts` directory next to the script is always used. Add others with `--font-dir`. Watch out for missing fonts in the output, since the times are for whatever replaced them. If no font can be found at all, libass draws nothing, not even shapes.
+A `fonts` directory next to the script is always used. Add others with `--font-dir`. 
+<br>Watch out for missing fonts in the output, since the times are for whatever replaced them. 
+<br>If no font can be found at all, libass draws nothing, not even shapes.
 
 ## What the numbers mean
 
@@ -55,7 +71,8 @@ Times depend on the machine and on what else is running. Use `--passes` for stea
 uv build
 ```
 
-Everything is compiled with zig, which is installed as a build dependency, so no other compiler is needed. The sources of libass and its dependencies are part of the sdist. On x86_64, zig downloads NASM for the assembly in libass.
+Everything is compiled with zig, which is installed as a build dependency, so no other compiler is needed.
+<br>The sources of libass and its dependencies are part of the sdist. On x86_64, zig downloads NASM for the assembly in libass.
 
 Set `ASSPROF_TARGET` to build a wheel for another platform:
 
@@ -69,8 +86,10 @@ For development, run `uv sync`, then `just lint` and `just test`.
 
 ## Credits
 
-The idea and the metrics come from assytics in [specter-fansub-tools](https://github.com/N0r01/specter-fansub-tools) by N0r01, including the fixes from [witchymary's fork](https://github.com/witchymary/specter-fansub-tools). This is a new implementation. The CSV export works with the graph script of assytics. With `--bitmaps`, it has two more columns at the end.
+The idea and the metrics come from assytics in [specter-fansub-tools](https://github.com/N0r01/specter-fansub-tools) by N0r01, including the fixes from [witchymary's fork](https://github.com/witchymary/specter-fansub-tools).
+<br>This is a new implementation. The CSV export works with the graph script of assytics. With `--bitmaps`, it has two more columns at the end.
 
 ## License
 
-MIT. The wheels contain libass, FreeType, HarfBuzz, FriBidi, libunibreak and nanobind, together with their licenses. FriBidi is licensed under the LGPL: the sdist contains its sources and everything needed to build the module with a modified version.
+MIT.
+<br>The wheels contain libass, FreeType, HarfBuzz, FriBidi, libunibreak and nanobind, together with their licenses.
