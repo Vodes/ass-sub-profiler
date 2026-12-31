@@ -13,7 +13,7 @@ from pyzed import ui
 from ..export import load_json, write_csv, write_json
 from ..model import DEFAULT_FPS, Cancelled, Frame, LineCost, ProfileResult, Settings, format_timecode
 from ..profile import profile
-from .chart import METRICS, Chart
+from .chart import METRICS, Chart, Zoom
 from .report import write_png
 from .theme import THEME, use_system_font
 
@@ -74,6 +74,7 @@ class ProfilerApp(pz.App):
         self.selected: int | None = None
         self.selected_line: LineCost | None = None
         self.hovered: int | None = None
+        self.zoom = Zoom()
         self.dragging = False
         self.notice: str | None = None
 
@@ -126,6 +127,7 @@ class ProfilerApp(pz.App):
     def show(self, entry: Entry) -> None:
         self.current = entry
         self.selected = self.hovered = None
+        self.zoom = Zoom()
 
     def remove(self, entry: Entry) -> None:
         if entry is self.running:
@@ -226,6 +228,8 @@ class ProfilerApp(pz.App):
 
     def select_time(self, result: ProfileResult, time: int) -> None:
         self.selected = next((index for index, frame in enumerate(result.frames) if frame.time == time), None)
+        if self.selected is not None:
+            self.zoom.reveal(self.selected, len(result.frames))
 
     # View
 
@@ -364,7 +368,7 @@ class ProfilerApp(pz.App):
         )
 
     def view_result(self, result: ProfileResult, theme: pz.Theme) -> Any:
-        chart = Chart(result, self.metric, self.selected, self.set_value("hovered"), self.set_value("selected"))
+        chart = Chart(result, self.metric, self.selected, self.set_value("hovered"), self.set_value("selected"), self.zoom)
         return pz.column(
             [
                 self.view_header(result),
@@ -375,7 +379,9 @@ class ProfilerApp(pz.App):
                         ui.segmented([(key, metric.title) for key, metric in METRICS.items()], self.metric, self.set_value("metric")),
                         pz.space(width="fill"),
                         self.view_readout(result),
+                        ui.button("Reset zoom", chart.reset, size="sm") if self.zoom.span else None,
                     ],
+                    spacing=8,
                     align="center",
                     width="fill",
                 ),
@@ -449,7 +455,7 @@ class ProfilerApp(pz.App):
     def view_readout(self, result: ProfileResult) -> Any:
         index = self.hovered if self.hovered is not None else self.selected
         if index is None:
-            return None
+            return ui.label("Drag or scroll to zoom, Shift+drag to move", size="sm", color="text_muted", wrap=False)
         frame = result.frames[index]
         area = f"{frame.total_area / 1_000_000:.2f} MP"
         if frame.visible_area is not None and frame.total_area:

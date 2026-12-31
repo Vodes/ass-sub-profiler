@@ -1,12 +1,15 @@
+from collections.abc import Generator
 from pathlib import Path
+from typing import Any
 
 import pytest
 import pyzed as pz
 from conftest import ScriptFactory, dialogue, rectangle
+from pyzed import _core
 
 from ass_profiler.export import write_json
 from ass_profiler.gui.app import ProfilerApp
-from ass_profiler.gui.chart import METRICS, Chart, columns, nice_ticks
+from ass_profiler.gui.chart import METRICS, Chart, Zoom, columns, nice_ticks
 from ass_profiler.model import Frame, ProfileResult, Settings
 
 
@@ -79,6 +82,83 @@ def test_chart_splits_analyzed_bitmaps(metric: str, title: str) -> None:
     assert title in [shape.get("content") for shape in shapes]
     whole, part = [shape["rects"] for shape in shapes if shape["type"] == "rects" and len(shape["rects"]) > 1]
     assert part[0][3] == pytest.approx(whole[0][3] / 4)
+
+
+def test_zoom_stays_within_the_frames() -> None:
+    zoom = Zoom()
+    zoom.scale(0.5, 250, 1000)
+    # The frame below the cursor stays where it is.
+    assert zoom.span == (125, 625)
+    zoom.move(-1000, 1000)
+    assert zoom.span == (0, 500)
+    zoom.reveal(900, 1000)
+    assert zoom.span == (500, 1000)
+    zoom.scale(0.0001, 1000, 1000)
+    assert zoom.span == (990, 1000)
+    zoom.scale(1000, 995, 1000)
+    assert zoom.span is None
+    # Nothing to zoom into.
+    zoom.scale(0.5, 2, 5)
+    assert zoom.span is None
+
+
+def test_zoomed_chart_only_shows_its_span() -> None:
+    result = make_result([0.5] + [0.001] * 99)
+    chart = Chart(result, "time", 0, lambda _: None, lambda _: None, Zoom((50, 60)))
+    assert columns(result, "time", 10, (50, 60)) == result.frames[50:60]
+    assert chart.frame_at(0, 1000) == 50
+    assert chart.frame_at(5000, 1000) == 59
+    labels = [shape["content"] for shape in chart._shapes(pz.theme.current(), 1000, 300) if shape["type"] == "text"]
+    assert "0:00:02.20" in labels
+    assert "500 ms" not in labels
+
+
+def test_shift_drag_moves_the_span() -> None:
+    chart = Chart(make_result([0.001] * 1000), "time", None, lambda _: None, lambda _: None, Zoom((400, 600)))
+    width = 1000 + 64 + 12
+    chart.start_drag(pz.Event("drag_start", x=500, shift=True), width)
+    chart.drag(pz.Event("drag", x=600), width)
+    # Always relative to where it started, so that rounding does not add up.
+    chart.drag(pz.Event("drag", x=750), width)
+    chart.zoom.finish(1000)
+    assert chart.zoom == Zoom((350, 550))
+
+
+def test_mouse_zooms_the_chart(app: ProfilerApp, tmp_path: Path) -> None:
+    write_json(make_result([0.001] * 1000), tmp_path / "saved.json")
+    app.add_files([tmp_path / "saved.json"])
+    spans: list[tuple[int, int] | None] = []
+
+    def script() -> Generator[tuple[Any, ...], Any]:
+        yield ("snap",)
+        yield ("move", 400, 300)
+        yield ("down", "left")
+        for x in (420, 500, 600):
+            yield ("move", x, 300)
+        yield ("snap",)
+        assert app.zoom.selection and app.zoom.span is None
+        yield ("up", "left")
+        yield ("snap",)
+        assert app.selected is None
+        spans.append(app.zoom.span)
+        yield ("scroll", 0.0, 1.0)
+        yield ("snap",)
+        spans.append(app.zoom.span)
+        yield ("down", "left")
+        yield ("up", "left")
+        yield ("snap",)
+        assert app.selected is not None
+        yield ("down", "left")
+        yield ("up", "left")
+        yield ("snap",)
+        spans.append(app.zoom.span)
+
+    _core.record(app, script(), size=(1100, 760), scale=1, renderer="cpu")
+    dragged, scrolled, reset = spans
+    assert dragged and scrolled
+    assert 150 < dragged[1] - dragged[0] < 250
+    assert dragged[0] < scrolled[0] < scrolled[1] <= dragged[1]
+    assert reset is None
 
 
 def test_dropped_files_are_profiled_in_order(app: ProfilerApp, make_script: ScriptFactory) -> None:

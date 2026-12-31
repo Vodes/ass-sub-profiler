@@ -18,6 +18,8 @@ assprof
 
 opens a window that ASS files can be dropped on. Profiles exported as JSON can be opened again later. Without a desktop, it prints the command line help instead. `assprof gui "Episode 01.ass"` opens the window with files.
 
+In the graphs, drag over a range or use the mouse wheel to zoom in. Shift+drag moves the visible part, a double click shows everything again.
+
 ```
 assprof "Episode 01.ass"
 assprof *.ass --csv --json --png -o profiles
