@@ -42,11 +42,20 @@ pub fn build(b: *std.Build) void {
     const use_asm = b.option(bool, "asm", "Use the assembly routines of libass (default: true)") orelse true;
     const system_fonts = b.option(bool, "system-fonts", "Look up fonts installed on the system (default: true)") orelse true;
 
-    const libass = buildLibass(ctx, use_asm, system_fonts);
+    const macos_sdk: ?LazyPath = if (b.option([]const u8, "macos-sdk", "Path of the macOS SDK")) |path| .{ .cwd_relative = path } else null;
+
+    const libass = buildLibass(ctx, use_asm, system_fonts, macos_sdk);
     const extension = buildExtension(ctx, .{ .cwd_relative = nanobind }, libass);
+    // The frameworks of libass are linked here, but its search paths are not passed on.
+    if (macos_sdk) |sdk| addSdkLibraries(b, extension.root_module, sdk);
 
     const file_name = if (ctx.os() == .windows) "_native.pyd" else "_native.abi3.so";
     b.getInstallStep().dependOn(&b.addInstallFile(extension.getEmittedBin(), file_name).step);
+}
+
+fn addSdkLibraries(b: *std.Build, module: *Module, sdk: LazyPath) void {
+    module.addSystemFrameworkPath(sdk.path(b, "System/Library/Frameworks"));
+    module.addLibraryPath(sdk.path(b, "usr/lib"));
 }
 
 fn buildExtension(ctx: Context, nanobind: LazyPath, libass: *std.Build.Step.Compile) *std.Build.Step.Compile {
@@ -101,7 +110,7 @@ fn buildExtension(ctx: Context, nanobind: LazyPath, libass: *std.Build.Step.Comp
     return extension;
 }
 
-fn buildLibass(ctx: Context, use_asm: bool, system_fonts: bool) *std.Build.Step.Compile {
+fn buildLibass(ctx: Context, use_asm: bool, system_fonts: bool, macos_sdk: ?LazyPath) *std.Build.Step.Compile {
     const b = ctx.b;
     const upstream = b.path("deps/libass");
     const lib = ctx.staticLibrary("ass");
@@ -146,11 +155,9 @@ fn buildLibass(ctx: Context, use_asm: bool, system_fonts: bool) *std.Build.Step.
         },
         .macos => {
             module.addCSourceFile(.{ .file = upstream.path(ctx.b, "libass/ass_coretext.c"), .flags = &flags });
-            if (b.option([]const u8, "macos-sdk", "Path of the macOS SDK")) |path| {
-                const sdk: LazyPath = .{ .cwd_relative = path };
-                module.addSystemFrameworkPath(sdk.path(b, "System/Library/Frameworks"));
+            if (macos_sdk) |sdk| {
+                addSdkLibraries(b, module, sdk);
                 module.addSystemIncludePath(sdk.path(b, "usr/include"));
-                module.addLibraryPath(sdk.path(b, "usr/lib"));
             }
             module.linkFramework("ApplicationServices", .{});
             module.linkFramework("CoreFoundation", .{});
