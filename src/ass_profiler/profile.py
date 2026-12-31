@@ -1,6 +1,5 @@
 from __future__ import annotations
 
-import codecs
 import re
 from collections.abc import Callable, Iterable
 from fractions import Fraction
@@ -32,7 +31,7 @@ def profile(
     Raises `Cancelled` soon after `cancelled` starts to return true.
     """
     settings = settings or Settings()
-    script = read_script(path)
+    script = path.read_bytes()
     profiler = _native.Profiler(
         script,
         load_fonts(font_dirs(path, settings)),
@@ -167,13 +166,6 @@ def to_stages(stats: _native.FrameStats) -> Stages:
         rasterizing=stages.rasterizing,
         blur=stages.blur,
     )
-
-
-def read_script(path: Path) -> bytes:
-    data = path.read_bytes()
-    if data.startswith((codecs.BOM_UTF16_LE, codecs.BOM_UTF16_BE)):
-        return data.decode("utf-16").encode()
-    return data
 
 
 def line_numbers(script: bytes) -> list[int]:

@@ -178,12 +178,6 @@ def test_unicode_paths_and_text(make_script: ScriptFactory) -> None:
     assert result.lines[0].text == "日本語 ü"
 
 
-def test_utf16(make_script: ScriptFactory) -> None:
-    script = make_script(dialogue("日本語"))
-    script.write_text(script.read_text(encoding="utf-8"), encoding="utf-16")
-    assert profile(script).lines[0].text == "日本語"
-
-
 def test_errors(make_script: ScriptFactory, tmp_path: Path) -> None:
     with pytest.raises(ValueError, match="no lines"):
         profile(make_script())
