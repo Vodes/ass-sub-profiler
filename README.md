@@ -33,6 +33,13 @@ A `fonts` directory next to the script is always used. Add others with `--font-d
 ## What the numbers mean
 
 - **Render time** is how long libass takes for a frame, without the time to load fonts. Players still have to blend the bitmaps and decode the video in the same frame, so subtitles need to stay well below the frame duration.
+- **Mostly** is the part of libass that took the most time in a frame or line. The full breakdown is shown for all frames, for whatever is selected in the window, and in the JSON export:
+  - Shaping: turning text into positioned glyphs.
+  - Glyphs: loading glyph outlines and parsing drawings (`\p`).
+  - Border: creating the outlines for `\bord`.
+  - Rasterizing: turning outlines into bitmaps.
+  - Blur: `\blur` and `\be`.
+  - Other: everything that is not timed separately, like vector `\clip`s, combining bitmaps, parsing tags, line breaking, and looking things up in the cache. If this is high, vector clips or a large number of lines are the usual suspects. Use a real profiler with a debug build of libass to find out more.
 - **Total area** adds up the pixels of all bitmaps in a frame. It is a good hint for how much work blending is, which this tool does not measure.
 - **Largest bitmap** and **bitmap count** help to find out why the area is high.
 - **Visible** and **reused** need `--bitmaps` or "Analyze bitmaps" in the window, which takes another pass:

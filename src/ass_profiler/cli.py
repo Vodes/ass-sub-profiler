@@ -16,7 +16,7 @@ from rich.progress import BarColumn, Progress, TaskProgressColumn, TextColumn, T
 from rich.table import Table
 
 from .export import write_csv, write_json
-from .model import DEFAULT_FPS, ProfileResult, Settings, format_timecode
+from .model import DEFAULT_FPS, ProfileResult, Settings, format_mostly, format_shares, format_timecode
 from .profile import profile
 
 __all__ = ["app", "main"]
@@ -198,17 +198,20 @@ def print_result(result: ProfileResult) -> None:
     overview.add_row("Largest bitmap", format_area(summary.max_largest_area))
     overview.add_row("Most bitmaps", str(summary.max_bitmap_count))
     console.print(overview)
+    if shares := result.stage_shares():
+        console.print(f"\n[dim]Time spent on[/] {format_shares(shares)}", highlight=False)
 
     if frames := result.slowest_frames():
         table = Table(title="Slowest frames", title_justify="left", box=None, pad_edge=False)
         analyzed = result.settings.bitmaps
-        for column in ("Time", "Render", "Total area", "Largest", "Bitmaps", *(("Visible", "Reused") if analyzed else ())):
-            table.add_column(column, justify="left" if column == "Time" else "right")
+        for column in ("Time", "Render", "Mostly", "Total area", "Largest", "Bitmaps", *(("Visible", "Reused") if analyzed else ())):
+            table.add_column(column, justify="left" if column in ("Time", "Mostly") else "right")
         for frame in frames:
             details = (format_area(frame.visible_area or 0), str(frame.reused_count)) if analyzed else ()
             table.add_row(
                 format_timecode(frame.time),
                 format_ms(frame.seconds, result.budget),
+                format_mostly(frame),
                 format_area(frame.total_area),
                 format_area(frame.largest_area),
                 str(frame.bitmap_count),
@@ -221,6 +224,7 @@ def print_result(result: ProfileResult) -> None:
         table = Table(title="Most expensive lines in these frames (estimated)", title_justify="left", box=None, pad_edge=False, expand=True)
         table.add_column("Line", justify="right")
         table.add_column("Render", justify="right")
+        table.add_column("Mostly", no_wrap=True)
         table.add_column("At")
         table.add_column("Layer", justify="right")
         table.add_column("Style", no_wrap=True, max_width=20)
@@ -230,6 +234,7 @@ def print_result(result: ProfileResult) -> None:
             table.add_row(
                 str(line.line_number or "?"),
                 format_ms(line.seconds, result.budget),
+                format_mostly(line),
                 format_timecode(line.time),
                 str(line.layer),
                 escape(line.style),

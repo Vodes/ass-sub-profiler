@@ -21,6 +21,8 @@
 
 #include <ass.h>
 
+#include "stages.h"
+
 // Internal to libass, reachable because it is linked statically.
 extern "C" unsigned ass_get_cpu_flags(unsigned mask);
 
@@ -33,8 +35,17 @@ namespace {
 constexpr int level_warning = 2;
 constexpr int level_info = 4;
 
+struct StageTimes {
+    double shaping;
+    double glyphs;
+    double border;
+    double rasterizing;
+    double blur;
+};
+
 struct FrameStats {
     double seconds;
+    StageTimes stages;
     long long total_area;
     long long largest_area;
     int bitmap_count;
@@ -267,11 +278,14 @@ private:
     FrameStats render(long long time) {
         // Their addresses can be used again from now on.
         previous_bitmaps_.clear();
+        prof_stages_reset();
         const auto begin = std::chrono::steady_clock::now();
         const ASS_Image *image = ass_render_frame(renderer_.get(), track_.get(), time, nullptr);
         const auto end = std::chrono::steady_clock::now();
 
-        FrameStats stats{std::chrono::duration<double>(end - begin).count(), 0, 0, 0};
+        const StageTimes stages{prof_stage_seconds(STAGE_SHAPING), prof_stage_seconds(STAGE_GLYPHS), prof_stage_seconds(STAGE_BORDER),
+                                prof_stage_seconds(STAGE_RASTERIZING), prof_stage_seconds(STAGE_BLUR)};
+        FrameStats stats{std::chrono::duration<double>(end - begin).count(), stages, 0, 0, 0};
         for (; image; image = image->next) {
             // Not stride * h: images cut out by a rectangular clip keep the
             // stride of the bitmap they came from.
@@ -337,8 +351,16 @@ std::string libass_version() {
 NB_MODULE(_native, m) {
     m.doc() = "Times libass while it renders the frames of a subtitle script.";
 
+    nb::class_<StageTimes>(m, "StageTimes")
+        .def_ro("shaping", &StageTimes::shaping)
+        .def_ro("glyphs", &StageTimes::glyphs)
+        .def_ro("border", &StageTimes::border)
+        .def_ro("rasterizing", &StageTimes::rasterizing)
+        .def_ro("blur", &StageTimes::blur);
+
     nb::class_<FrameStats>(m, "FrameStats")
         .def_ro("seconds", &FrameStats::seconds)
+        .def_ro("stages", &FrameStats::stages)
         .def_ro("total_area", &FrameStats::total_area)
         .def_ro("largest_area", &FrameStats::largest_area)
         .def_ro("bitmap_count", &FrameStats::bitmap_count);

@@ -8,7 +8,7 @@ from pathlib import Path
 from statistics import median
 
 from . import _native
-from .model import Cancelled, Frame, LineCost, ProfileResult, Settings
+from .model import Cancelled, Frame, LineCost, ProfileResult, Settings, Stages
 
 __all__ = ["frame_times", "profile"]
 
@@ -67,15 +67,18 @@ def profile(
     bitmaps = run_pass(profiler.analyze_batch, settings.passes) if settings.bitmaps else None
 
     # Only the time differs between passes, the bitmaps are always the same.
+    seconds = [median(run[i].seconds for run in passes) for i in range(len(times))]
     frames = tuple(
         Frame(
             time=time,
-            seconds=median(run[i].seconds for run in passes),
+            seconds=seconds[i],
             total_area=stat.total_area,
             largest_area=stat.largest_area,
             bitmap_count=stat.bitmap_count,
             visible_area=bitmaps[i].visible_area if bitmaps else None,
             reused_count=bitmaps[i].reused_count if bitmaps else None,
+            # From a single pass, since medians of the stages would not add up.
+            stages=to_stages(min((run[i] for run in passes), key=lambda run: abs(run.seconds - seconds[i]))),
         )
         for i, (time, stat) in enumerate(zip(times, passes[0], strict=True))
     )
@@ -149,9 +152,21 @@ def measure_lines(
                 seconds=stats.seconds,
                 time=time,
                 total_area=stats.total_area,
+                stages=to_stages(stats),
             )
         )
     return tuple(sorted(costs, key=lambda cost: cost.seconds, reverse=True))
+
+
+def to_stages(stats: _native.FrameStats) -> Stages:
+    stages = stats.stages
+    return Stages(
+        shaping=stages.shaping,
+        glyphs=stages.glyphs,
+        border=stages.border,
+        rasterizing=stages.rasterizing,
+        blur=stages.blur,
+    )
 
 
 def read_script(path: Path) -> bytes:

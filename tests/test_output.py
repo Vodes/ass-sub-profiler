@@ -50,6 +50,18 @@ def test_json_from_before_bitmaps_were_analyzed(make_script: ScriptFactory, tmp_
     assert load_json(tmp_path / "out.json") == result
 
 
+def test_json_from_before_stages_were_timed(make_script: ScriptFactory, tmp_path: Path) -> None:
+    write_json(profile(make_script(dialogue(rectangle(50, 50)))), tmp_path / "out.json")
+    data = json.loads((tmp_path / "out.json").read_text(encoding="utf-8"))
+    for item in (*data["frames"], *data["lines"]):
+        del item["stages"]
+    (tmp_path / "out.json").write_text(json.dumps(data), encoding="utf-8")
+    result = load_json(tmp_path / "out.json")
+    assert result.frames[0].stages is None and result.lines[0].stages is None
+    assert result.stage_shares() == {}
+    print_result(result)
+
+
 def test_json_rejects_other_files(tmp_path: Path) -> None:
     (tmp_path / "other.json").write_text("[]")
     with pytest.raises(ValueError, match="not a profile"):
@@ -72,13 +84,13 @@ def test_parsing() -> None:
 
 
 def test_cli(make_script: ScriptFactory, tmp_path: Path, capsys: pytest.CaptureFixture[str]) -> None:
-    good = make_script(dialogue("[red]not markup[/red]"), name="good.ass")
+    good = make_script(dialogue("[red]text[/red]"), name="good.ass")
     missing = tmp_path / "missing.ass"
     # One broken file must not stop the others.
     assert run([missing, good], output=tmp_path / "out", csv=True, json=True, png=True, bitmaps=True) == 1
     captured = capsys.readouterr()
     assert "missing.ass" in captured.err
-    assert "[red]not markup[/red]" in captured.out
+    assert "[red]text[/red]" in captured.out
     assert {file.name for file in (tmp_path / "out").iterdir()} == {"good.csv", "good.json", "good.png"}
     assert run([good], fps="0") == 2
 
@@ -116,8 +128,8 @@ def test_long_lines_leave_room_for_the_numbers(make_script: ScriptFactory, monke
     with console.capture() as capture:
         print_result(result)
     header, row = capture.get().split("Most expensive lines")[1].splitlines()[1:3]
-    assert header.split() == ["Line", "Render", "At", "Layer", "Style", "Text"]
-    assert re.match(r"\s*\d+  \d+\.\d\d ms  0:00:0\d", row)
+    assert header.split() == ["Line", "Render", "Mostly", "At", "Layer", "Style", "Text"]
+    assert re.match(r"\s*\d+  \d+\.\d\d ms  [a-z]+ \d+%\s+0:00:0\d", row)
 
 
 def test_stub_is_current(tmp_path: Path) -> None:

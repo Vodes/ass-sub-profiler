@@ -11,7 +11,7 @@ import pyzed as pz
 from pyzed import ui
 
 from ..export import load_json, write_csv, write_json
-from ..model import DEFAULT_FPS, Cancelled, Frame, LineCost, ProfileResult, Settings, format_timecode
+from ..model import DEFAULT_FPS, Cancelled, Frame, LineCost, ProfileResult, Settings, format_mostly, format_shares, format_timecode
 from ..profile import profile
 from .chart import METRICS, Chart, Zoom
 from .dpi import follow_suggested_position
@@ -398,7 +398,16 @@ class ProfilerApp(pz.App):
                     border_width=1,
                     radius=theme.radius,
                 ),
-                ui.segmented([("frames", "Slowest frames"), ("lines", "Expensive lines")], self.table, self.set_value("table")),
+                pz.row(
+                    [
+                        ui.segmented([("frames", "Slowest frames"), ("lines", "Expensive lines")], self.table, self.set_value("table")),
+                        pz.space(width="fill"),
+                        self.view_stages(result),
+                    ],
+                    spacing=8,
+                    align="center",
+                    width="fill",
+                ),
                 pz.container(self.view_table(result), width="fill", height="fill:4", bg=theme.elevated, radius=theme.radius),
             ],
             spacing=12,
@@ -470,6 +479,20 @@ class ProfilerApp(pz.App):
         text = f"{format_timecode(frame.time)}   {frame.seconds * 1000:.2f} ms   {area}   {count}"
         return ui.label(text, size="sm", color="text_muted", wrap=False)
 
+    def view_stages(self, result: ProfileResult) -> Any:
+        """Where the time went in the selected line or frame, otherwise in all frames."""
+        title, shares = "All frames", result.stage_shares()
+        if self.selected is not None:
+            frame, line = result.frames[self.selected], self.selected_line
+            item: Frame | LineCost = frame
+            title = "Selected frame"
+            # Selecting another frame in the graph does not reset the line.
+            if self.table == "lines" and line in result.lines and line and line.time == frame.time:
+                item = line
+                title = "Selected line"
+            shares = item.stages.shares(item.seconds) if item.stages else {}
+        return ui.label(f"{title}: {format_shares(shares)}", size="sm", color="text_muted", wrap=False) if shares else None
+
     def view_table(self, result: ProfileResult) -> Any:
         def milliseconds(seconds: float) -> Any:
             return ui.label(f"{seconds * 1000:.2f} ms", size=13, color="error" if seconds > result.budget else "text", wrap=False)
@@ -477,9 +500,10 @@ class ProfilerApp(pz.App):
         def megapixels(area: int) -> str:
             return f"{area / 1_000_000:.2f} MP"
 
-        time = ui.Column("Time", lambda row: format_timecode(row.time), width=100)
-        render = ui.Column("Render", "seconds", width=100, align="end", render=milliseconds)
-        area = ui.Column("Total area", lambda row: megapixels(row.total_area), width=100, align="end")
+        time = ui.Column("Time", lambda row: format_timecode(row.time), width=90)
+        render = ui.Column("Render", "seconds", width=90, align="end", render=milliseconds)
+        mostly = ui.Column("Mostly", format_mostly, width=130)
+        area = ui.Column("Total area", lambda row: megapixels(row.total_area), width=84, align="end")
         selected = result.frames[self.selected].time if self.selected is not None else None
         rows: list[Any]
         if self.table == "frames":
@@ -487,19 +511,21 @@ class ProfilerApp(pz.App):
             shown = [
                 time,
                 render,
+                mostly,
                 area,
-                ui.Column("Largest", lambda row: megapixels(row.largest_area), width=100, align="end"),
+                ui.Column("Largest", lambda row: megapixels(row.largest_area), width=84, align="end"),
                 ui.Column("Bitmaps", "bitmap_count", width=80, align="end"),
             ]
             if result.settings.bitmaps:
-                shown.append(ui.Column("Visible", lambda row: megapixels(row.visible_area), width=100, align="end"))
-                shown.append(ui.Column("Reused", "reused_count", width=80, align="end"))
+                shown.append(ui.Column("Visible", lambda row: megapixels(row.visible_area), width=84, align="end"))
+                shown.append(ui.Column("Reused", "reused_count", width=74, align="end"))
             shown.append(ui.Column("", lambda row: "", width="fill"))
         else:
             rows = list(result.lines)
             shown = [
                 ui.Column("Line", lambda row: str(row.line_number or "?"), width=64, align="end"),
                 render,
+                mostly,
                 time,
                 area,
                 ui.Column("Style", "style", width=130),

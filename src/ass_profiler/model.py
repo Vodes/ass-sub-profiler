@@ -2,11 +2,23 @@ from __future__ import annotations
 
 import math
 from collections.abc import Sequence
-from dataclasses import dataclass, field
+from dataclasses import dataclass, field, fields
 from fractions import Fraction
 from pathlib import Path
 
-__all__ = ["DEFAULT_FPS", "Cancelled", "Frame", "LineCost", "ProfileResult", "Settings", "Summary", "format_timecode"]
+__all__ = [
+    "DEFAULT_FPS",
+    "Cancelled",
+    "Frame",
+    "LineCost",
+    "ProfileResult",
+    "Settings",
+    "Stages",
+    "Summary",
+    "format_mostly",
+    "format_shares",
+    "format_timecode",
+]
 
 DEFAULT_FPS = Fraction(24000, 1001)
 
@@ -51,6 +63,25 @@ class Settings:
 
 
 @dataclass(frozen=True, slots=True)
+class Stages:
+    """Seconds spent in the expensive parts of libass."""
+
+    shaping: float
+    glyphs: float
+    """Loading the outlines of glyphs and parsing drawings."""
+    border: float
+    rasterizing: float
+    blur: float
+
+    def shares(self, seconds: float) -> dict[str, float]:
+        """Fractions of the given render time, largest first. Whatever is not part of a stage is "other"."""
+        times = {stage.name: getattr(self, stage.name) for stage in fields(self)}
+        times["other"] = max(0.0, seconds - sum(times.values()))
+        total = sum(times.values()) or 1.0
+        return {name: time / total for name, time in sorted(times.items(), key=lambda item: item[1], reverse=True)}
+
+
+@dataclass(frozen=True, slots=True)
 class Frame:
     time: int
     """In milliseconds."""
@@ -63,6 +94,8 @@ class Frame:
     """Pixels that are not fully transparent. Only known if bitmaps were analyzed, same for the reused ones."""
     reused_count: int | None = None
     """Bitmaps that were already part of the previous frame."""
+    stages: Stages | None = None
+    """Unknown in profiles saved by older versions, same for lines."""
 
 
 @dataclass(frozen=True, slots=True)
@@ -82,6 +115,7 @@ class LineCost:
     """The frame in which that happened."""
     total_area: int
     """Bitmap area in that frame."""
+    stages: Stages | None = None
 
 
 @dataclass(frozen=True, slots=True)
@@ -120,6 +154,14 @@ class ProfileResult:
     def slowest_frames(self) -> list[Frame]:
         return sorted(self.frames, key=lambda frame: frame.seconds, reverse=True)[: self.settings.slowest]
 
+    def stage_shares(self) -> dict[str, float]:
+        """Of the render time of all frames, empty if unknown."""
+        known = [(frame.seconds, frame.stages) for frame in self.frames if frame.stages]
+        if not known:
+            return {}
+        total = Stages(*(sum(getattr(stages, stage.name) for _, stages in known) for stage in fields(Stages)))
+        return total.shares(sum(seconds for seconds, _ in known))
+
     def summary(self) -> Summary:
         times = sorted(frame.seconds for frame in self.frames)
         budget = self.budget
@@ -140,6 +182,18 @@ def _percentile(ordered: Sequence[float], percent: int) -> float:
     if not ordered:
         return 0.0
     return ordered[max(0, math.ceil(len(ordered) * percent / 100) - 1)]
+
+
+def format_shares(shares: dict[str, float]) -> str:
+    return ", ".join(f"{name} {share:.0%}" for name, share in shares.items() if share >= 0.005)
+
+
+def format_mostly(item: Frame | LineCost) -> str:
+    """The most expensive stage."""
+    if item.stages is None:
+        return "?"
+    name, share = next(iter(item.stages.shares(item.seconds).items()))
+    return format_shares({name: share})
 
 
 def format_timecode(milliseconds: int) -> str:

@@ -135,6 +135,9 @@ fn buildLibass(ctx: Context, use_asm: bool, system_fonts: bool) *std.Build.Step.
 
     const flags = [_][]const u8{ "-std=gnu99", "-D_GNU_SOURCE", "-D_XPLATFORM_SOURCE", "-fno-math-errno", "-fvisibility=hidden" };
     module.addCSourceFiles(.{ .root = upstream.path(ctx.b, "libass"), .files = libass_sources, .flags = &flags });
+    // Calls the wrappers in stages.c instead, everything else is unchanged.
+    module.addCSourceFile(.{ .file = upstream.path(ctx.b, "libass/ass_render.c"), .flags = &(flags ++ timed_functions) });
+    module.addCSourceFile(.{ .file = b.path("stages.c"), .flags = &flags });
 
     if (system_fonts) switch (ctx.os()) {
         .windows => {
@@ -280,8 +283,18 @@ const libass_sources: []const []const u8 = &.{
     "ass.c",         "ass_arabic_charmap.c", "ass_bitmap.c",  "ass_bitmap_engine.c",
     "ass_blur.c",    "ass_cache.c",          "ass_drawing.c", "ass_filesystem.c",
     "ass_font.c",    "ass_fontselect.c",     "ass_library.c", "ass_outline.c",
-    "ass_parse.c",   "ass_rasterizer.c",     "ass_render.c",  "ass_render_api.c",
-    "ass_shaper.c",  "ass_string.c",         "ass_strtod.c",  "ass_utils.c",
+    "ass_parse.c",   "ass_rasterizer.c",     "ass_shaper.c",  "ass_render_api.c",
+    "ass_string.c",  "ass_strtod.c",         "ass_utils.c",
+};
+
+const timed_functions = [_][]const u8{
+    "-Dass_shaper_shape=prof_ass_shaper_shape",
+    "-Dass_font_get_glyph=prof_ass_font_get_glyph",
+    "-Dass_get_glyph_outline=prof_ass_get_glyph_outline",
+    "-Dass_drawing_parse=prof_ass_drawing_parse",
+    "-Dass_outline_stroke=prof_ass_outline_stroke",
+    "-Dass_outline_to_bitmap=prof_ass_outline_to_bitmap",
+    "-Dass_synth_blur=prof_ass_synth_blur",
 };
 
 const nasm_sources: []const []const u8 = &.{

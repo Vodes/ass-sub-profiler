@@ -89,6 +89,28 @@ def test_shared_bitmaps_only_count_once(make_script: ScriptFactory) -> None:
     assert sum(costs) < 3 * result.frames[0].seconds
 
 
+def test_stages(make_script: ScriptFactory) -> None:
+    def shares(tags: str) -> dict[str, float]:
+        result = profile(make_script(dialogue(rectangle(900, 600, tags))), Settings(passes=3))
+        for item in (*result.frames, *result.lines):
+            assert item.stages
+            assert sum(item.stages.shares(item.seconds).values()) == pytest.approx(1)
+        return result.stage_shares()
+
+    blurred = shares(r"\blur30\t(\frz90)")
+    assert next(iter(blurred)) == "blur"
+    assert blurred["rasterizing"] > 0
+    assert blurred["border"] == 0
+    # Outlines are cached, so the border has to change.
+    assert shares(r"\bord1\t(\bord50)")["border"] > 0
+
+
+def test_stages_are_empty_when_everything_is_cached(make_script: ScriptFactory) -> None:
+    frames = profile(make_script(dialogue(rectangle(900, 600, r"\blur30"))), Settings(lines=False)).frames
+    assert frames[0].stages and frames[0].stages.blur > 0
+    assert frames[1].stages and frames[1].stages.blur == frames[1].stages.rasterizing == 0
+
+
 def test_visible_area(make_script: ScriptFactory) -> None:
     # Two small squares in opposite corners of one large bitmap.
     corners = r"{\pos(0,0)\p1}m 0 0 l 100 0 100 100 0 100 m 900 500 l 1000 500 1000 600 900 600"

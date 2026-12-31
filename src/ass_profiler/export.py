@@ -6,7 +6,7 @@ from fractions import Fraction
 from pathlib import Path
 from typing import Any
 
-from .model import Frame, LineCost, ProfileResult, Settings, format_timecode
+from .model import Frame, LineCost, ProfileResult, Settings, Stages, format_timecode
 
 __all__ = ["load_json", "write_csv", "write_json"]
 
@@ -64,13 +64,21 @@ def load_json(path: Path) -> ProfileResult:
         height=data["resolution"][1],
         libass_version=data["libass"],
         simd=tuple(data["simd"]),
-        frames=tuple(Frame(**frame) for frame in data["frames"]),
-        lines=tuple(LineCost(**line) for line in data["lines"]),
+        frames=tuple(Frame(**_load_stages(frame)) for frame in data["frames"]),
+        lines=tuple(LineCost(**_load_stages(line)) for line in data["lines"]),
         missing_fonts=tuple(data["missing_fonts"]),
         warnings=tuple(data["warnings"]),
     )
 
 
-def _to_dict(item: Frame | LineCost | Settings) -> dict[str, Any]:
+def _load_stages(item: dict[str, Any]) -> dict[str, Any]:
+    stages = item.get("stages")
+    return {**item, "stages": Stages(**stages) if stages else None}
+
+
+def _to_dict(item: Frame | LineCost | Settings | Stages) -> dict[str, Any]:
     # dataclasses.asdict copies recursively, which is slow for this many frames.
-    return {name: getattr(item, name) for name in item.__slots__}
+    values = {name: getattr(item, name) for name in item.__slots__}
+    if isinstance(item, Frame | LineCost) and item.stages:
+        values["stages"] = _to_dict(item.stages)
+    return values

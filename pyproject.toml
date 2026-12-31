@@ -50,6 +50,8 @@ cache-keys = [
     { file = "native/fetch_sources.py" },
     { file = "native/fontconfig_shim.c" },
     { file = "native/profiler.cpp" },
+    { file = "native/stages.c" },
+    { file = "native/stages.h" },
     { file = "native/python/*" },
     { git = { commit = true, tags = true } },
 ]
