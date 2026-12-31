@@ -3,6 +3,10 @@
 Windows suggests a position and size for the new scale. winit, which Pyzed uses, picks
 its own position instead. That can put most of the window back on the old monitor, so
 the scale changes again and the window grows and loses the cursor.
+
+Known as https://github.com/rust-windowing/winit/issues/4600 and still in winit 0.30.13.
+https://github.com/rust-windowing/winit/pull/4341 fixes it for Windows 11, so this file
+can be removed once Pyzed uses a version of winit with that change.
 """
 
 from __future__ import annotations
