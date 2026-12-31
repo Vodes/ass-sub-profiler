@@ -14,6 +14,7 @@ from ..export import load_json, write_csv, write_json
 from ..model import DEFAULT_FPS, Cancelled, Frame, LineCost, ProfileResult, Settings, format_timecode
 from ..profile import profile
 from .chart import METRICS, Chart, Zoom
+from .dpi import follow_suggested_position
 from .report import write_png
 from .theme import THEME, use_system_font
 
@@ -85,6 +86,9 @@ class ProfilerApp(pz.App):
 
     def on_start(self) -> None:
         self.add_files(self.initial_files)
+
+    def on_open(self) -> None:
+        follow_suggested_position(self.title)
 
     def on_file_hover(self, path: str) -> None:
         self.dragging = True
